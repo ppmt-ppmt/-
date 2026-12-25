@@ -19,7 +19,7 @@ repository = "https://github.com/ppmt-ppmt/-"
 
 license = "Apache-2.0"
 
-keywords = [ ]
+keywords = [ "ledger", "credits", "expiry", "allocation" ]
 
 preferred_target = "js"
 
