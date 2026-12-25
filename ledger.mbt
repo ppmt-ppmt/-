@@ -10,12 +10,13 @@ struct Lot {
 pub struct Ledger {
   lots : Array[Lot]
   operations : Array[String]
+  usages : Array[Usage]
   mut last_day : Int32
 }
 
 ///|
 pub fn Ledger::new() -> Ledger {
-  { lots: [], operations: [], last_day: 0, }
+  { lots: [], operations: [], usages: [], last_day: 0, }
 }
 
 ///|
@@ -169,6 +170,7 @@ pub fn Ledger::consume(
     }
   }
   self.operations.push(id)
+  self.usages.push({ id, parts: parts.copy(), reversed: false, })
   self.last_day = day
   Ok(parts)
 }
@@ -191,4 +193,63 @@ fn Ledger::has_id(self : Ledger, id : String) -> Bool {
     }
   }
   false
+}
+
+///|
+struct Usage {
+  id : String
+  parts : Array[Allocation]
+  mut reversed : Bool
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct ReversalReport {
+  restored : Int32
+  expired : Int32
+}
+
+///|
+pub fn Ledger::reverse(
+  self : Ledger,
+  id : String,
+  consumption_id : String,
+  day : Int32,
+) -> Result[ReversalReport, LedgerError] {
+  if id == "" || consumption_id == "" {
+    return Err(InvalidId)
+  }
+  if self.has_id(id) {
+    return Err(DuplicateId)
+  }
+  if day < self.last_day {
+    return Err(InvalidDay)
+  }
+  for usage in self.usages {
+    if usage.id == consumption_id {
+      if usage.reversed {
+        return Err(AlreadyReversed)
+      }
+      let mut restored = 0
+      let mut expired = 0
+      for part in usage.parts {
+        for lot in self.lots {
+          if lot.id == part.lot_id {
+            if lot.active(day) {
+              lot.remaining = lot.remaining + part.units
+              restored = restored + part.units
+            } else {
+              expired = expired + part.units
+            }
+            break
+          }
+        }
+      }
+      usage.reversed = true
+      self.operations.push(id)
+      self.last_day = day
+      return Ok({ restored, expired, })
+    }
+  }
+  Err(UnknownOperation)
 }

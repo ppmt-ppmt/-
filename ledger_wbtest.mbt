@@ -107,3 +107,25 @@ test "cannot backdate mutations or query historical state" {
   )
   assert_true(ledger.balance(3) is Ok(5))
 }
+
+///|
+test "reversal restores active original lots exactly once" {
+  let ledger = Ledger::new()
+  assert_true(ledger.grant("a", 3, Some(4)) is Ok(_))
+  assert_true(ledger.grant("b", 5, None) is Ok(_))
+  match ledger.consume("v", 6, 1) {
+    Ok(parts) => parts.clear()
+    Err(_) => fail("consume")
+  }
+  match ledger.reverse("r", "v", 4) {
+    Ok(report) => {
+      assert_eq(report.restored, 3)
+      assert_eq(report.expired, 3)
+    }
+    Err(_) => fail("reverse")
+  }
+  assert_true(ledger.balance(4) is Ok(5))
+  assert_true(ledger.reverse("r2", "v", 4) is Err(AlreadyReversed))
+  assert_true(ledger.reverse("r3", "missing", 4) is Err(UnknownOperation))
+  assert_true(ledger.balance(4) is Ok(5))
+}
