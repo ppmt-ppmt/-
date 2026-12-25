@@ -331,3 +331,51 @@ pub fn Ledger::summary(
   }
   Ok({ available, expiring_soon, expired_unused, })
 }
+
+///|
+#derive(Eq, Debug)
+pub(all) struct LotSnapshot {
+  id : String
+  granted : Int32
+  remaining : Int32
+  expires_on : Int32?
+  active : Bool
+}
+
+///|
+pub fn Ledger::snapshot(
+  self : Ledger,
+  day : Int32,
+) -> Result[Array[LotSnapshot], LedgerError] {
+  if day < self.last_day {
+    return Err(InvalidDay)
+  }
+  let rows : Array[LotSnapshot] = []
+  for lot in self.lots {
+    rows.push({
+      id: lot.id,
+      granted: lot.units,
+      remaining: lot.remaining,
+      expires_on: lot.expires_on,
+      active: lot.active(day),
+    })
+  }
+  Ok(rows)
+}
+
+///|
+#derive(Debug)
+pub(all) struct Receipt {
+  allocations : Array[Allocation]
+  reversed : Bool
+}
+
+///|
+pub fn Ledger::receipt(self : Ledger, consumption_id : String) -> Receipt? {
+  for usage in self.usages {
+    if usage.id == consumption_id {
+      return Some({ allocations: usage.parts.copy(), reversed: usage.reversed, })
+    }
+  }
+  None
+}

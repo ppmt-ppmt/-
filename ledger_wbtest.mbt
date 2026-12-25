@@ -164,3 +164,55 @@ test "expiry summary distinguishes usable, soon-expiring and expired unused unit
   assert_true(ledger.summary(5, -1) is Err(InvalidDay))
   assert_true(ledger.summary(2147483647, 2147483647) is Ok(_))
 }
+
+///|
+test "snapshot is stable in grant order and reconciles with current balance" {
+  let ledger = Ledger::new()
+  assert_true(ledger.grant("x", 4, Some(6)) is Ok(_))
+  assert_true(ledger.grant("y", 3, None) is Ok(_))
+  assert_true(ledger.consume("v", 2, 1) is Ok(_))
+  match ledger.snapshot(6) {
+    Ok(rows) => {
+      assert_eq(rows.length(), 2)
+      assert_eq(rows[0].id, "x")
+      assert_eq(rows[0].remaining, 2)
+      assert_false(rows[0].active)
+      assert_eq(rows[1].remaining, 3)
+      assert_true(rows[1].active)
+      let mut available = 0
+      for row in rows {
+        if row.active {
+          available = available + row.remaining
+        }
+      }
+      assert_true(ledger.balance(6) is Ok(3))
+      assert_eq(available, 3)
+      rows.clear()
+    }
+    Err(_) => fail("snapshot")
+  }
+  assert_eq(ledger.count(), 2)
+}
+
+///|
+test "receipt returns detached allocation details and reversal status" {
+  let ledger = Ledger::new()
+  assert_true(ledger.grant("p", 2, None) is Ok(_))
+  assert_true(ledger.consume("v", 1, 0) is Ok(_))
+  match ledger.receipt("v") {
+    Some(r) => {
+      assert_false(r.reversed)
+      r.allocations.clear()
+    }
+    None => fail("receipt")
+  }
+  assert_true(ledger.reverse("r", "v", 1) is Ok(_))
+  match ledger.receipt("v") {
+    Some(r) => {
+      assert_true(r.reversed)
+      assert_eq(r.allocations.length(), 1)
+    }
+    None => fail("receipt")
+  }
+  assert_true(ledger.receipt("unknown") is None)
+}
