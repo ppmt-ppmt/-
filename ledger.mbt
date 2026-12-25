@@ -9,14 +9,14 @@ struct Lot {
 ///|
 pub struct Ledger {
   lots : Array[Lot]
-  operations : Array[String]
+  events : Array[AuditEntry]
   usages : Array[Usage]
   mut last_day : Int32
 }
 
 ///|
 pub fn Ledger::new() -> Ledger {
-  { lots: [], operations: [], usages: [], last_day: 0, }
+  { lots: [], events: [], usages: [], last_day: 0, }
 }
 
 ///|
@@ -78,7 +78,14 @@ pub fn Ledger::grant_at(
     return Err(Overflow)
   }
   self.lots.push({ id, units, remaining: units, expires_on, })
-  self.operations.push(id)
+  self.events.push({
+    id,
+    kind: Granted,
+    day,
+    units,
+    expired: 0,
+    reference: None,
+  })
   self.last_day = day
   Ok(())
 }
@@ -169,7 +176,14 @@ pub fn Ledger::consume(
       left = left - take
     }
   }
-  self.operations.push(id)
+  self.events.push({
+    id,
+    kind: Consumed,
+    day,
+    units,
+    expired: 0,
+    reference: None,
+  })
   self.usages.push({ id, parts: parts.copy(), reversed: false, })
   self.last_day = day
   Ok(parts)
@@ -187,8 +201,8 @@ fn compare_expiry(a : Int32?, b : Int32?) -> Int32 {
 
 ///|
 fn Ledger::has_id(self : Ledger, id : String) -> Bool {
-  for used in self.operations {
-    if used == id {
+  for entry in self.events {
+    if entry.id == id {
       return true
     }
   }
@@ -246,10 +260,41 @@ pub fn Ledger::reverse(
         }
       }
       usage.reversed = true
-      self.operations.push(id)
+      self.events.push({
+        id,
+        kind: Reversed,
+        day,
+        units: restored,
+        expired,
+        reference: Some(consumption_id),
+      })
       self.last_day = day
       return Ok({ restored, expired, })
     }
   }
   Err(UnknownOperation)
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) enum EventKind {
+  Granted
+  Consumed
+  Reversed
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct AuditEntry {
+  id : String
+  kind : EventKind
+  day : Int32
+  units : Int32
+  expired : Int32
+  reference : String?
+}
+
+///|
+pub fn Ledger::audit(self : Ledger) -> Array[AuditEntry] {
+  self.events.copy()
 }

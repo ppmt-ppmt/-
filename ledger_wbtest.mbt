@@ -129,3 +129,20 @@ test "reversal restores active original lots exactly once" {
   assert_true(ledger.reverse("r3", "missing", 4) is Err(UnknownOperation))
   assert_true(ledger.balance(4) is Ok(5))
 }
+
+///|
+test "audit records only accepted mutations and returns an isolated array" {
+  let ledger = Ledger::new()
+  assert_true(ledger.grant_at("pack", 4, None, 1) is Ok(_))
+  assert_true(ledger.consume("v", 2, 2) is Ok(_))
+  assert_true(ledger.consume("rejected", 3, 2) is Err(InsufficientCredit))
+  assert_true(ledger.reverse("undo", "v", 3) is Ok(_))
+  let entries = ledger.audit()
+  assert_eq(entries.length(), 3)
+  assert_eq(entries[0].kind, Granted)
+  assert_eq(entries[1].kind, Consumed)
+  assert_eq(entries[2].kind, Reversed)
+  assert_eq(entries[2].reference, Some("v"))
+  entries.clear()
+  assert_eq(ledger.audit().length(), 3)
+}
