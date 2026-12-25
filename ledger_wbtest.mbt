@@ -146,3 +146,21 @@ test "audit records only accepted mutations and returns an isolated array" {
   entries.clear()
   assert_eq(ledger.audit().length(), 3)
 }
+
+///|
+test "expiry summary distinguishes usable, soon-expiring and expired unused units" {
+  let ledger = Ledger::new()
+  assert_true(ledger.grant("a", 4, Some(5)) is Ok(_))
+  assert_true(ledger.grant("b", 3, Some(8)) is Ok(_))
+  assert_true(ledger.grant("c", 2, None) is Ok(_))
+  match ledger.summary(5, 3) {
+    Ok(s) => {
+      assert_eq(s.available, 5)
+      assert_eq(s.expiring_soon, 3)
+      assert_eq(s.expired_unused, 4)
+    }
+    Err(_) => fail("summary")
+  }
+  assert_true(ledger.summary(5, -1) is Err(InvalidDay))
+  assert_true(ledger.summary(2147483647, 2147483647) is Ok(_))
+}

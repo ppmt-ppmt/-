@@ -298,3 +298,36 @@ pub(all) struct AuditEntry {
 pub fn Ledger::audit(self : Ledger) -> Array[AuditEntry] {
   self.events.copy()
 }
+
+///|
+#derive(Eq, Debug)
+pub(all) struct CreditSummary {
+  available : Int32
+  expiring_soon : Int32
+  expired_unused : Int32
+}
+
+///|
+pub fn Ledger::summary(
+  self : Ledger,
+  day : Int32,
+  horizon : Int32,
+) -> Result[CreditSummary, LedgerError] {
+  if day < self.last_day || horizon < 0 {
+    return Err(InvalidDay)
+  }
+  let mut available = 0
+  let mut expiring_soon = 0
+  let mut expired_unused = 0
+  for lot in self.lots {
+    if lot.active(day) {
+      available = available + lot.remaining
+      if lot.expires_on is Some(expiry) && expiry - day <= horizon {
+        expiring_soon = expiring_soon + lot.remaining
+      }
+    } else {
+      expired_unused = expired_unused + lot.remaining
+    }
+  }
+  Ok({ available, expiring_soon, expired_unused, })
+}
