@@ -1,0 +1,5 @@
+import {
+  "ppmt-ppmt/lesson-credit-ledger" @ledger,
+}
+
+pkgtype(kind: "executable")
