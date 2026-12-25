@@ -51,6 +51,41 @@ pub fn Ledger::grant(
       return Err(DuplicateId)
     }
   }
+  if expires_on is Some(day) && day < 0 {
+    return Err(InvalidDay)
+  }
+  let mut granted = 0
+  for lot in self.lots {
+    granted = granted + lot.units
+  }
+  if units > 2147483647 - granted {
+    return Err(Overflow)
+  }
   self.lots.push({ id, units, expires_on, })
   Ok(())
+}
+
+///|
+fn Lot::active(self : Lot, day : Int32) -> Bool {
+  match self.expires_on {
+    Some(expiry) => day < expiry
+    None => true
+  }
+}
+
+///|
+pub fn Ledger::balance(
+  self : Ledger,
+  day : Int32,
+) -> Result[Int32, LedgerError] {
+  if day < 0 {
+    return Err(InvalidDay)
+  }
+  let mut total = 0
+  for lot in self.lots {
+    if lot.active(day) {
+      total = total + lot.units
+    }
+  }
+  Ok(total)
 }
