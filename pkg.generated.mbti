@@ -1,0 +1,100 @@
+// Generated file, DON'T EDIT IT
+package "ppmt-ppmt/lesson-credit-ledger"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct Allocation {
+  lot_id : String
+  units : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AuditEntry {
+  id : String
+  kind : EventKind
+  day : Int32
+  units : Int32
+  expired : Int32
+  reference : String?
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CreditSummary {
+  available : Int32
+  expiring_soon : Int32
+  expired_unused : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EventKind {
+  Granted
+  Consumed
+  Reversed
+}
+
+pub struct Ledger {
+  lots : Array[Lot]
+  events : Array[AuditEntry]
+  usages : Array[Usage]
+  mut last_day : Int32
+}
+pub fn Ledger::audit(Self) -> Array[AuditEntry]
+pub fn Ledger::balance(Self, Int32) -> Result[Int32, LedgerError]
+pub fn Ledger::consume(Self, String, Int32, Int32) -> Result[Array[Allocation], LedgerError]
+pub fn Ledger::count(Self) -> Int32
+pub fn Ledger::grant(Self, String, Int32, Int32?) -> Result[Unit, LedgerError]
+pub fn Ledger::grant_at(Self, String, Int32, Int32?, Int32) -> Result[Unit, LedgerError]
+pub fn Ledger::new() -> Self
+pub fn Ledger::receipt(Self, String) -> Receipt?
+pub fn Ledger::reverse(Self, String, String, Int32) -> Result[ReversalReport, LedgerError]
+pub fn Ledger::snapshot(Self, Int32) -> Result[Array[LotSnapshot], LedgerError]
+pub fn Ledger::summary(Self, Int32, Int32) -> Result[CreditSummary, LedgerError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LedgerError {
+  InvalidId
+  InvalidQuantity
+  DuplicateId
+  InvalidDay
+  Overflow
+  InsufficientCredit
+  UnknownOperation
+  AlreadyReversed
+}
+
+type Lot
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LotSnapshot {
+  id : String
+  granted : Int32
+  remaining : Int32
+  expires_on : Int32?
+  active : Bool
+}
+
+#derive(@debug.Debug)
+pub(all) struct Receipt {
+  allocations : Array[Allocation]
+  reversed : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ReversalReport {
+  restored : Int32
+  expired : Int32
+}
+
+type Usage
+
+// Type aliases
+
+// Traits

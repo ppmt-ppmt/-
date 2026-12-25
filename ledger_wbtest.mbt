@@ -216,3 +216,39 @@ test "receipt returns detached allocation details and reversal status" {
   }
   assert_true(ledger.receipt("unknown") is None)
 }
+
+///|
+test "rejected future operations do not advance ledger clock" {
+  let l = Ledger::new()
+  assert_true(l.grant_at("a", 2, Some(10), 0) is Ok(_))
+  assert_true(l.consume("future-fail", 1, 10) is Err(InsufficientCredit))
+  assert_true(l.consume("earlier", 1, 5) is Ok(_))
+  assert_true(l.reverse("undo-fail", "unknown", 11) is Err(UnknownOperation))
+  assert_true(l.balance(5) is Ok(1))
+}
+
+///|
+test "repeated consumption and reversal conserve original grant capacity" {
+  let l = Ledger::new()
+  assert_true(l.grant("a", 5, None) is Ok(_))
+  for i in 0..<100 {
+    let use_id = "use-" + i.to_string()
+    let reverse_id = "reverse-" + i.to_string()
+    assert_true(l.consume(use_id, 4, i) is Ok(_))
+    assert_true(l.balance(i) is Ok(1))
+    assert_true(l.reverse(reverse_id, use_id, i) is Ok(_))
+    assert_true(l.balance(i) is Ok(5))
+  }
+  assert_eq(l.audit().length(), 201)
+}
+
+///|
+test "latest finite expiry still spends before non-expiring lots" {
+  let l = Ledger::new()
+  assert_true(l.grant("unlimited", 1, None) is Ok(_))
+  assert_true(l.grant("finite", 1, Some(2147483647)) is Ok(_))
+  match l.consume("one", 1, 0) {
+    Ok(p) => assert_eq(p[0].lot_id, "finite")
+    Err(_) => fail("allocation")
+  }
+}
