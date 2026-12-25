@@ -9,11 +9,13 @@ struct Lot {
 ///|
 pub struct Ledger {
   lots : Array[Lot]
+  operations : Array[String]
+  mut last_day : Int32
 }
 
 ///|
 pub fn Ledger::new() -> Ledger {
-  { lots: [], }
+  { lots: [], operations: [], last_day: 0, }
 }
 
 ///|
@@ -41,18 +43,30 @@ pub fn Ledger::grant(
   units : Int32,
   expires_on : Int32?,
 ) -> Result[Unit, LedgerError] {
+  self.grant_at(id, units, expires_on, self.last_day)
+}
+
+///|
+pub fn Ledger::grant_at(
+  self : Ledger,
+  id : String,
+  units : Int32,
+  expires_on : Int32?,
+  day : Int32,
+) -> Result[Unit, LedgerError] {
   if id == "" {
     return Err(InvalidId)
   }
   if units <= 0 {
     return Err(InvalidQuantity)
   }
-  for lot in self.lots {
-    if lot.id == id {
-      return Err(DuplicateId)
-    }
+  if self.has_id(id) {
+    return Err(DuplicateId)
   }
-  if expires_on is Some(day) && day < 0 {
+  if day < self.last_day {
+    return Err(InvalidDay)
+  }
+  if expires_on is Some(expiry) && expiry <= day {
     return Err(InvalidDay)
   }
   let mut granted = 0
@@ -63,6 +77,8 @@ pub fn Ledger::grant(
     return Err(Overflow)
   }
   self.lots.push({ id, units, remaining: units, expires_on, })
+  self.operations.push(id)
+  self.last_day = day
   Ok(())
 }
 
@@ -79,7 +95,7 @@ pub fn Ledger::balance(
   self : Ledger,
   day : Int32,
 ) -> Result[Int32, LedgerError] {
-  if day < 0 {
+  if day < self.last_day {
     return Err(InvalidDay)
   }
   let mut total = 0
@@ -110,6 +126,9 @@ pub fn Ledger::consume(
   }
   if units <= 0 {
     return Err(InvalidQuantity)
+  }
+  if self.has_id(id) {
+    return Err(DuplicateId)
   }
   let available = match self.balance(day) {
     Ok(n) => n
@@ -149,6 +168,8 @@ pub fn Ledger::consume(
       left = left - take
     }
   }
+  self.operations.push(id)
+  self.last_day = day
   Ok(parts)
 }
 
@@ -160,4 +181,14 @@ fn compare_expiry(a : Int32?, b : Int32?) -> Int32 {
     (None, Some(_)) => 1
     (None, None) => 0
   }
+}
+
+///|
+fn Ledger::has_id(self : Ledger, id : String) -> Bool {
+  for used in self.operations {
+    if used == id {
+      return true
+    }
+  }
+  false
 }

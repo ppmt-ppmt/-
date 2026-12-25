@@ -83,3 +83,27 @@ test "consumption prioritizes earliest expiry then stable insertion order" {
   }
   assert_true(ledger.balance(1) is Ok(6))
 }
+
+///|
+test "operation IDs are unique and a rejected duplicate does not spend again" {
+  let ledger = Ledger::new()
+  assert_true(ledger.grant("a", 5, None) is Ok(_))
+  assert_true(ledger.consume("a", 1, 0) is Err(DuplicateId))
+  assert_true(ledger.consume("v", 2, 1) is Ok(_))
+  assert_true(ledger.consume("v", 2, 1) is Err(DuplicateId))
+  assert_true(ledger.grant("v", 3, None) is Err(DuplicateId))
+  assert_true(ledger.balance(1) is Ok(3))
+}
+
+///|
+test "cannot backdate mutations or query historical state" {
+  let ledger = Ledger::new()
+  assert_true(ledger.grant_at("a", 5, None, 3) is Ok(_))
+  assert_true(ledger.grant_at("bad", 1, None, 2) is Err(InvalidDay))
+  assert_true(ledger.consume("bad", 1, 2) is Err(InvalidDay))
+  assert_true(ledger.balance(2) is Err(InvalidDay))
+  assert_true(
+    ledger.grant_at("already-expired", 1, Some(3), 3) is Err(InvalidDay),
+  )
+  assert_true(ledger.balance(3) is Ok(5))
+}
