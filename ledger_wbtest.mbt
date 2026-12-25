@@ -39,3 +39,27 @@ test "grant rejects invalid expiry and aggregate overflow" {
   assert_true(ledger.grant("overflow", 1, None) is Err(Overflow))
   assert_true(ledger.balance(0) is Ok(2147483647))
 }
+
+///|
+test "consume reduces balance and lists allocations" {
+  let ledger = Ledger::new()
+  assert_true(ledger.grant("a", 4, None) is Ok(_))
+  match ledger.consume("visit", 2, 1) {
+    Ok(parts) => {
+      assert_eq(parts.length(), 1)
+      assert_eq(parts[0].lot_id, "a")
+      assert_eq(parts[0].units, 2)
+    }
+    Err(_) => fail("expected allocation")
+  }
+  assert_true(ledger.balance(1) is Ok(2))
+}
+
+///|
+test "insufficient consume is atomic across lots" {
+  let ledger = Ledger::new()
+  assert_true(ledger.grant("a", 2, None) is Ok(_))
+  assert_true(ledger.grant("b", 3, None) is Ok(_))
+  assert_true(ledger.consume("too-much", 6, 0) is Err(InsufficientCredit))
+  assert_true(ledger.balance(0) is Ok(5))
+}

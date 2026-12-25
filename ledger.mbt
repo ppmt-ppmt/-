@@ -2,6 +2,7 @@
 struct Lot {
   id : String
   units : Int32
+  mut remaining : Int32
   expires_on : Int32?
 }
 
@@ -61,7 +62,7 @@ pub fn Ledger::grant(
   if units > 2147483647 - granted {
     return Err(Overflow)
   }
-  self.lots.push({ id, units, expires_on, })
+  self.lots.push({ id, units, remaining: units, expires_on, })
   Ok(())
 }
 
@@ -84,8 +85,51 @@ pub fn Ledger::balance(
   let mut total = 0
   for lot in self.lots {
     if lot.active(day) {
-      total = total + lot.units
+      total = total + lot.remaining
     }
   }
   Ok(total)
+}
+
+///|
+#derive(Eq, Debug)
+pub(all) struct Allocation {
+  lot_id : String
+  units : Int32
+}
+
+///|
+pub fn Ledger::consume(
+  self : Ledger,
+  id : String,
+  units : Int32,
+  day : Int32,
+) -> Result[Array[Allocation], LedgerError] {
+  if id == "" {
+    return Err(InvalidId)
+  }
+  if units <= 0 {
+    return Err(InvalidQuantity)
+  }
+  let available = match self.balance(day) {
+    Ok(n) => n
+    Err(e) => return Err(e)
+  }
+  if units > available {
+    return Err(InsufficientCredit)
+  }
+  let parts : Array[Allocation] = []
+  let mut left = units
+  for lot in self.lots {
+    if left == 0 {
+      break
+    }
+    if lot.active(day) && lot.remaining > 0 {
+      let take = if lot.remaining < left { lot.remaining } else { left }
+      lot.remaining = lot.remaining - take
+      parts.push({ lot_id: lot.id, units: take, })
+      left = left - take
+    }
+  }
+  Ok(parts)
 }
