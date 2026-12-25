@@ -63,3 +63,23 @@ test "insufficient consume is atomic across lots" {
   assert_true(ledger.consume("too-much", 6, 0) is Err(InsufficientCredit))
   assert_true(ledger.balance(0) is Ok(5))
 }
+
+///|
+test "consumption prioritizes earliest expiry then stable insertion order" {
+  let ledger = Ledger::new()
+  assert_true(ledger.grant("unlimited-date", 4, None) is Ok(_))
+  assert_true(ledger.grant("later", 3, Some(20)) is Ok(_))
+  assert_true(ledger.grant("first", 2, Some(10)) is Ok(_))
+  assert_true(ledger.grant("second", 3, Some(10)) is Ok(_))
+  match ledger.consume("visit", 6, 1) {
+    Ok(p) => {
+      assert_eq(p.length(), 3)
+      assert_eq(p[0].lot_id, "first")
+      assert_eq(p[1].lot_id, "second")
+      assert_eq(p[2].lot_id, "later")
+      assert_eq(p[2].units, 1)
+    }
+    Err(_) => fail("expected sorted allocations")
+  }
+  assert_true(ledger.balance(1) is Ok(6))
+}

@@ -119,8 +119,26 @@ pub fn Ledger::consume(
     return Err(InsufficientCredit)
   }
   let parts : Array[Allocation] = []
+  let order : Array[Int32] = []
+  for i in 0..<self.lots.length() {
+    if self.lots[i].active(day) && self.lots[i].remaining > 0 {
+      order.push(i)
+    }
+  }
+  order.sort_by(fn(i, j) {
+    let by_expiry = compare_expiry(
+      self.lots[i].expires_on,
+      self.lots[j].expires_on,
+    )
+    if by_expiry == 0 {
+      i.compare(j)
+    } else {
+      by_expiry
+    }
+  })
   let mut left = units
-  for lot in self.lots {
+  for i in order {
+    let lot = self.lots[i]
     if left == 0 {
       break
     }
@@ -132,4 +150,14 @@ pub fn Ledger::consume(
     }
   }
   Ok(parts)
+}
+
+///|
+fn compare_expiry(a : Int32?, b : Int32?) -> Int32 {
+  match (a, b) {
+    (Some(x), Some(y)) => x.compare(y)
+    (Some(_), None) => -1
+    (None, Some(_)) => 1
+    (None, None) => 0
+  }
 }
