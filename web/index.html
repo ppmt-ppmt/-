@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>课时额度账本 · Lesson Credit Ledger</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">L</span>
+        <div>
+          <strong>课时额度账本</strong>
+          <p>LESSON CREDIT LEDGER</p>
+        </div>
+      </div>
+      <a
+        class="source"
+        href="https://github.com/ppmt-ppmt/-"
+        target="_blank"
+        rel="noopener noreferrer"
+        >GitHub ↗</a
+      >
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <span class="eyebrow">MOONBIT · 开源项目交互演示</span>
+          <h1>每一节课，都有据可查。</h1>
+          <p>
+            用真实的 MoonBit
+            账本引擎体验课时发放、扣减、过期、撤销和保存恢复。数据只保存在当前浏览器中。
+          </p>
+        </div>
+        <div class="controls">
+          <button id="load-demo" class="secondary">加载示例数据</button
+          ><button id="new-ledger" class="secondary">新建空账本</button>
+        </div>
+      </section>
+      <section class="summary" aria-label="账本概览">
+        <div class="stat primary" id="available">
+          <span>当前可用课时</span><strong>—</strong
+          ><small>Available credits</small>
+        </div>
+        <div class="stat" id="expiring">
+          <span>7天内即将到期</span><strong>—</strong
+          ><small>Expiring soon</small>
+        </div>
+        <div class="stat" id="expired">
+          <span>已过期未用</span><strong>—</strong><small>Expired unused</small>
+        </div>
+        <div class="stat" id="event-count">
+          <span>有效操作记录</span><strong>—</strong
+          ><small>Accepted operations</small>
+        </div>
+      </section>
+      <section class="panel date-panel">
+        <div>
+          <h2>模拟日期</h2>
+          <p>采用整数日编号；到期日当天该批次即不可使用。</p>
+        </div>
+        <form id="day-form">
+          <label for="day">当前日</label
+          ><input
+            type="number"
+            id="day"
+            required
+            min="0"
+            max="2147483647"
+            step="1"
+            value="1"
+          /><button type="submit">更新日期</button
+          ><button type="button" id="advance-day" class="secondary">
+            +1 天
+          </button>
+        </form>
+      </section>
+      <div id="notice" role="status" aria-live="polite" class="notice">
+        正在加载 MoonBit 引擎…
+      </div>
+      <section class="action-grid" aria-label="操作">
+        <article class="panel action">
+          <h2><span class="action-no">01</span> 发放课时</h2>
+          <p>添加独立的课时批次，可指定到期日。</p>
+          <form id="grant-form">
+            <label for="grant-id">批次编号</label
+            ><input
+              id="grant-id"
+              required
+              maxlength="80"
+              placeholder="例如：春季课包"
+            />
+            <div class="pair">
+              <div>
+                <label for="grant-units">课时数量</label
+                ><input
+                  id="grant-units"
+                  type="number"
+                  required
+                  min="1"
+                  max="2147483647"
+                  step="1"
+                  value="5"
+                />
+              </div>
+              <div>
+                <label for="grant-expiry">到期日（可空）</label
+                ><input
+                  id="grant-expiry"
+                  type="number"
+                  min="0"
+                  max="2147483647"
+                  step="1"
+                  placeholder="长期有效"
+                />
+              </div>
+            </div>
+            <button type="submit">发放课时</button>
+          </form>
+        </article>
+        <article class="panel action">
+          <h2><span class="action-no">02</span> 上课扣减</h2>
+          <p>自动优先扣减最早到期批次，余额不足时不执行。</p>
+          <form id="consume-form">
+            <label for="consume-id">上课记录编号</label
+            ><input
+              id="consume-id"
+              required
+              maxlength="80"
+              placeholder="例如：class-001"
+            /><label for="consume-units">扣减课时</label
+            ><input
+              id="consume-units"
+              type="number"
+              required
+              min="1"
+              max="2147483647"
+              step="1"
+              value="1"
+            /><button type="submit">确认扣减</button>
+          </form>
+        </article>
+        <article class="panel action">
+          <h2><span class="action-no">03</span> 撤销记录</h2>
+          <p>原批次仍有效才能恢复；已经过期的课时不恢复。</p>
+          <form id="reverse-form">
+            <label for="reverse-id">撤销操作编号</label
+            ><input
+              id="reverse-id"
+              required
+              maxlength="80"
+              placeholder="例如：undo-001"
+            /><label for="reverse-target">选择待撤销上课记录</label
+            ><select id="reverse-target" required>
+              <option value="">暂无可撤销记录</option></select
+            ><button type="submit">撤销并恢复</button>
+          </form>
+        </article>
+      </section>
+      <div class="tables">
+        <section class="panel">
+          <div class="heading">
+            <h2>课时批次</h2>
+            <span>Credit lots</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>批次</th>
+                  <th>发放</th>
+                  <th>剩余</th>
+                  <th>到期日</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody id="lots"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="heading">
+            <h2>操作记录</h2>
+            <span>Audit history</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th>操作 / 编号</th>
+                  <th>数量</th>
+                  <th>结果 / 明细</th>
+                </tr>
+              </thead>
+              <tbody id="events"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+      <section class="panel storage">
+        <div class="heading">
+          <h2>保存与恢复</h2>
+          <span>Versioned JSON</span>
+        </div>
+        <p>
+          浏览器自动保存已通过验证的账本。也可以导出
+          JSON、下载备份或粘贴已有账本恢复。导入将替换当前演示账本；无效数据不会覆盖记录。
+        </p>
+        <div class="controls">
+          <button id="export-data" type="button" class="secondary">
+            导出到文本框</button
+          ><button id="download-data" type="button" class="secondary">
+            下载 JSON</button
+          ><button id="import-data" type="button">导入并替换</button>
+        </div>
+        <label for="json-data">账本 JSON</label
+        ><textarea
+          id="json-data"
+          rows="5"
+          spellcheck="false"
+          placeholder="在此查看或粘贴 JSON 账本数据"
+        ></textarea>
+      </section>
+      <footer>
+        由 MoonBit 编译至 JavaScript · Apache-2.0 ·
+        仅使用合成示例数据，不处理真实资金或个人信息。
+      </footer>
+    </main>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>

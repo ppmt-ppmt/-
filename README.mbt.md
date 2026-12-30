@@ -27,6 +27,47 @@ Storage: reloaded balance 3
 Storage: restored 1, expired 2
 ```
 
+## Interactive browser demo / 网页交互演示
+
+[Open the live demo](https://ppmt-ppmt.github.io/-/) · [在线演示](https://ppmt-ppmt.github.io/-/)
+
+The demo calls the **actual MoonBit ledger** through the JS backend. It starts with 10 expiring lessons plus 5 permanent lessons. Grant, consume, reverse, change the simulated day, check the original allocations and audit records, and export or import the versioned JSON. Failed operations keep the original ledger intact. The browser saves successful changes locally; no server, account, real student data, or payment processing is used.
+
+Run from the repository root (MoonBit compiler >= 1.0.0-rc3, Node.js 22+):
+
+```sh
+bash scripts/build-web.sh
+python3 -m http.server 8765 --directory dist
+```
+
+Visit `http://localhost:8765`, or open `dist/standalone.html` directly without a server. Browser storage is specific to the browser and origin; export JSON for backups. The demo is an example consumer of the reusable package, not a hosted multi-user management system.
+
+To verify the JS boundary and UI event handling (Node.js 22.22.2+ on the 22.x line):
+
+```sh
+npm ci
+npm test
+```
+
+The test-only `jsdom` dependency does not enter the MoonBit core library or the shipped browser demo. The MoonBit core retains zero external dependencies. The demo's JavaScript only renders state, validates input ranges and handles local storage; all credit allocation, dates, reversal and JSON history validation use the MoonBit library.
+
+## Install the library from Mooncakes / 安装核心库
+
+In an existing MoonBit module:
+
+```sh
+moon add ppmt-ppmt/lesson-credit-ledger@0.3.0
+```
+
+In the consuming package's `moon.pkg`:
+
+```moonbit nocheck
+///|
+import {
+  "ppmt-ppmt/lesson-credit-ledger" @ledger,
+}
+```
+
 ## API
 
 Depend on module `ppmt-ppmt/lesson-credit-ledger` (the source repository and registry release are separate). Create a separate ledger per account. Example:
@@ -78,7 +119,7 @@ Version 1 is an application data format, not a signed record or tamper-proof fin
 
 ## Testing
 
-Public API and whitebox tests cover expiry boundaries, deterministic allocation, failed-mutation atomicity, repeated reversals, ID duplication, monotonic days, overflow, detached outputs, conservation, JSON reload, expiry-aware reversal after recovery, invalid operations, and Unicode record identifiers. The CI workflow checks, formats, builds and tests across available MoonBit backends.
+Public API and whitebox tests cover expiry boundaries, deterministic allocation, failed-mutation atomicity, repeated reversals, ID duplication, monotonic days, overflow, detached outputs, conservation, JSON reload, expiry-aware reversal after recovery, invalid operations, and Unicode record identifiers. The CI workflow checks, formats, builds and tests across available MoonBit backends, builds the web bundle, and runs the JavaScript boundary and UI integration tests.
 
 ## Development transparency
 

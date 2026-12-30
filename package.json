@@ -1,0 +1,11 @@
+{
+  "name": "lesson-credit-ledger-demo-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "31.3.0"
+  }
+}
