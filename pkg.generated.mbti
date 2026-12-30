@@ -50,6 +50,8 @@ pub fn Ledger::audit(Self) -> Array[AuditEntry]
 pub fn Ledger::balance(Self, Int32) -> Result[Int32, LedgerError]
 pub fn Ledger::consume(Self, String, Int32, Int32) -> Result[Array[Allocation], LedgerError]
 pub fn Ledger::count(Self) -> Int32
+pub fn Ledger::export_json(Self) -> String
+pub fn Ledger::from_json(String) -> Result[Self, PersistenceError]
 pub fn Ledger::grant(Self, String, Int32, Int32?) -> Result[Unit, LedgerError]
 pub fn Ledger::grant_at(Self, String, Int32, Int32?, Int32) -> Result[Unit, LedgerError]
 pub fn Ledger::new() -> Self
@@ -79,6 +81,14 @@ pub(all) struct LotSnapshot {
   remaining : Int32
   expires_on : Int32?
   active : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PersistenceError {
+  InvalidFormat
+  UnsupportedVersion(Int32)
+  InvalidCommand(Int32)
+  InvalidOperation(Int32, LedgerError)
 }
 
 #derive(@debug.Debug)

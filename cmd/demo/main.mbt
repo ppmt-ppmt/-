@@ -50,8 +50,32 @@ fn quota_demo() -> Unit {
 }
 
 ///|
+fn persistence_demo() -> Unit {
+  let ledger = @ledger.Ledger::new()
+  require_ok(ledger.grant_at("trial", 2, Some(3), 1))
+  require_ok(ledger.grant_at("regular", 4, None, 1))
+  ignore(require_ok(ledger.consume("visit-1", 3, 2)))
+  let saved = ledger.export_json()
+  let restored = match @ledger.Ledger::from_json(saved) {
+    Ok(value) => value
+    Err(_) => abort("saved ledger could not be restored")
+  }
+  println(
+    "Storage: reloaded balance " + require_ok(restored.balance(2)).to_string(),
+  )
+  let reversal = require_ok(restored.reverse("cancel-visit", "visit-1", 3))
+  println(
+    "Storage: restored " +
+    reversal.restored.to_string() +
+    ", expired " +
+    reversal.expired.to_string(),
+  )
+}
+
+///|
 fn main {
   lesson_demo()
   passes_demo()
   quota_demo()
+  persistence_demo()
 }

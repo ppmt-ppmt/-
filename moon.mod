@@ -11,7 +11,7 @@
 
 name = "ppmt-ppmt/lesson-credit-ledger"
 
-version = "0.1.0"
+version = "0.2.0"
 
 readme = "README.mbt.md"
 
@@ -23,4 +23,4 @@ keywords = [ "ledger", "credits", "expiry", "allocation" ]
 
 preferred_target = "js"
 
-description = "Deterministic non-monetary prepaid session credit ledger"
+description = "Deterministic non-monetary prepaid service credits, with versioned JSON replay"

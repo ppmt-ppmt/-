@@ -23,11 +23,13 @@ Lesson: used 3 from spring-pack
 Lesson: remaining 12
 Passes: available 4, expired 2
 Quota: restored 5, available 7
+Storage: reloaded balance 3
+Storage: restored 1, expired 2
 ```
 
 ## API
 
-Depend on module `ppmt-ppmt/lesson-credit-ledger` (registry publication is a separate release step). Create a separate ledger per account. Example:
+Depend on module `ppmt-ppmt/lesson-credit-ledger` (the source repository and registry release are separate). Create a separate ledger per account. Example:
 
 ```moonbit
 let l = @ledger.Ledger::new()
@@ -51,6 +53,8 @@ In a caller's moon.pkg, import the module as `@ledger`. All operational methods 
 | `snapshot(day)` | Independent array of lots in original grant order. |
 | `audit()` | Independent array of successful operations. |
 | `receipt(consumption_id)` | Original allocations with reversal state, or None. |
+| `export_json()` | Serialize validated successful commands into a versioned JSON string. |
+| `Ledger::from_json(text)` | Rebuild a new ledger by replaying operations, or return a persistence error. |
 
 ## Rules and limitations
 
@@ -59,12 +63,22 @@ In a caller's moon.pkg, import the module as `@ledger`. All operational methods 
 - Identifiers are unique across grants, consumption, and reversal. Quantities must be positive and total lifetime grants are bounded by Int32 maximum to avoid arithmetic overflow.
 - Mutations cannot backdate before the latest successful mutation. Historical balance replay is not implemented; use audit for history. Snapshot queries do not advance the clock.
 - Reversals restore the exact original active lots; expired allocations are reported but not restored. Duplicate reversal is rejected.
-- In-memory and single-account, not thread-safe or persistent. State must be serialized by the host; do not treat this library as a financial ledger.
+- Single-account and not thread-safe. The host is responsible for durably writing the JSON export (for instance, to a file, database, or browser storage). No automatic filesystem writes or authentication. Do not treat this library as a financial ledger.
 - The demo and tests use synthetic records. No personal information or customer data is included.
+
+## Save and restore / 账本导出与恢复
+
+Save the JSON string after successful operations, then pass it to `Ledger::from_json` to recover the ledger. The export contains a version number and chronological commands rather than mutable balance totals. Recovery builds a fresh ledger using the same validation and earliest-expiry allocation logic, so a corrupt command fails without partially changing an existing ledger. The returned error identifies invalid data, an unsupported version, or the index of an invalid command/operation.
+
+For example, grant 2 units expiring on day 3 and 4 permanent units on day 1; consume 3 on day 2. Export and restore the resulting balance of 3. If the consumption is reversed on day 3, only the 1 still-valid unit can be restored; the 2 expired units cannot be returned. The runnable demo and tests verify this example.
+
+数据保存示例：先买2节体验课（第3天到期）和4节长期课，第2天使用3节后剩3节。退出前导出 JSON，再打开时恢复账本，第3天撤销原扣减只能恢复1节未过期课时。恢复过程也会检查重复编号、时间顺序和额度不足，错误数据不会覆盖已存在账本。
+
+Version 1 is an application data format, not a signed record or tamper-proof financial audit. Protect stored data, handle errors, and keep backups in the host application.
 
 ## Testing
 
-Public API and whitebox tests cover expiry boundaries, deterministic allocation, failed-mutation atomicity, repeated reversals, ID duplication, monotonic days, overflow, detached outputs and conservation. The CI workflow checks, formats, builds and tests across available MoonBit backends.
+Public API and whitebox tests cover expiry boundaries, deterministic allocation, failed-mutation atomicity, repeated reversals, ID duplication, monotonic days, overflow, detached outputs, conservation, JSON reload, expiry-aware reversal after recovery, invalid operations, and Unicode record identifiers. The CI workflow checks, formats, builds and tests across available MoonBit backends.
 
 ## Development transparency
 
