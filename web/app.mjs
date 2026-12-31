@@ -1,6 +1,17 @@
 import { apply } from './engine.mjs';
 const $ = (id) => document.getElementById(id);
 const key = 'lesson-credit-ledger.demo.v1';
+const accountPrefix = key + '.account.';
+const selectedKey = key + '.selected';
+let activeAccount = '';
+let unsaved = false;
+let lastReport = null;
+const reportFields = [
+  ['opening', '期初余额'], ['granted', '发放'], ['consumed', '扣减'],
+  ['restored', '撤销恢复'], ['expired', '自然过期'], ['closing', '期末余额'],
+  ['reversal_expired', '撤销时已过期未恢复'], ['operations', '成功操作数'],
+];
+const accountKey = (name) => name === '' ? key : accountPrefix + name;
 const MAX = 2147483647;
 const labels = {
   InvalidId: '编号不能为空。',
@@ -27,7 +38,7 @@ function calculate(data, action, args = {}) {
 }
 function persist() {
   try {
-    localStorage.setItem(key, JSON.stringify({ saved, day }));
+    localStorage.setItem(accountKey(activeAccount), JSON.stringify({ saved, day }));
     return true;
   } catch {
     return false;
@@ -52,6 +63,7 @@ function showResult(result, newDay, message, { store = true } = {}) {
   view = result;
   render();
   const stored = !store || persist();
+  unsaved = !stored;
   status(
     message + (stored ? '' : '（浏览器存储不可用，请导出 JSON 备份。）'),
     !stored,
@@ -101,6 +113,14 @@ function render() {
   $('expired').querySelector('strong').textContent = view.expired_unused;
   $('event-count').querySelector('strong').textContent = view.events.length;
   $('day').value = day;
+  $('statement-from').value = 0;
+  $('statement-to').value = day;
+  clearReport();
+  const forecast = $('expiry-schedule');
+  forecast.replaceChildren();
+  for (const row of view.expiry_schedule)
+    renderedRow(forecast, [row.day, row.units, row.remaining_after]);
+  if (!view.expiry_schedule.length) blankRow(forecast, 3, '暂无未来到期的剩余课时。');
   const lots = $('lots');
   lots.replaceChildren();
   for (const l of view.lots)
@@ -249,29 +269,122 @@ $('import-data').onclick = () => {
     status('无效的账本数据，原账本未被覆盖。', true);
   }
 };
-try {
-  const raw = localStorage.getItem(key);
-  if (raw === null) {
-    showResult(example(), 1, '已加载合成示例：10 节体验课 + 5 节常规课。');
-  } else {
-    const data = JSON.parse(raw);
-    if (
-      typeof data.saved !== 'string' ||
-      !Number.isInteger(data.day) ||
-      data.day < 0 ||
-      data.day > MAX
-    )
-      throw Error('invalid stored state');
-    const r = calculate(data.saved, 'inspect', { at: data.day });
-    if (!r.ok) throw Error(r.error);
-    showResult(r, data.day, '已恢复上次保存的账本。', { store: false });
+function clearReport() {
+  lastReport = null;
+  for (const [field] of reportFields) $('report-' + field).textContent = '—';
+  $('download-report').disabled = true;
+}
+form('statement-form', () => {
+  const from = safeInt($('statement-from').value);
+  const to = safeInt($('statement-to').value);
+  if (to < from) throw Error('结束日不能早于起始日。');
+  const result = calculate(saved, 'statement', { units: from, at: to });
+  if (!result.ok) {
+    clearReport();
+    status(labels[result.error] || '无法生成报表。', true);
+    return;
   }
+  lastReport = { from, to, values: result.statement };
+  for (const [field] of reportFields)
+    $('report-' + field).textContent = result.statement[field];
+  $('download-report').disabled = false;
+  status(`已生成第 ${from} 至 ${to} 天对账报表，当前账本未改变。`);
+});
+$('statement-form').addEventListener('input', clearReport);
+$('download-report').onclick = () => {
+  if (!lastReport) return;
+  const { from, to, values } = lastReport;
+  // Only fixed headers and numeric values; no user-entered spreadsheet formulas.
+  const csv = '\ufeff起始日,结束日,' + reportFields.map(([,label]) => label).join(',') +
+    '\r\n' + [from, to, ...reportFields.map(([field]) => values[field])].join(',') + '\r\n';
+  const url = URL.createObjectURL(new Blob([csv], {type: 'text/csv;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'lesson-credit-statement.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+function accountNames() {
+  const names = [''];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k?.startsWith(accountPrefix)) names.push(k.slice(accountPrefix.length));
+  }
+  return names.sort();
+}
+function renderAccounts() {
+  let names = [''];
+  try { names = accountNames(); } catch { /* default remains available */ }
+  const select = $('account-select');
+  select.replaceChildren();
+  for (const name of names)
+    select.append(new Option(name || '默认账本', name));
+  select.value = activeAccount;
+}
+function loadAccount(name) {
+  const raw = localStorage.getItem(accountKey(name));
+  if (raw === null) {
+    if (name !== '') throw Error('找不到该账本。');
+    return { result: example(), day: 1, fresh: true };
+  }
+  const data = JSON.parse(raw);
+  if (typeof data.saved !== 'string' || !Number.isInteger(data.day) ||
+      data.day < 0 || data.day > MAX)
+    throw Error('账本数据无效。');
+  const result = calculate(data.saved, 'inspect', { at: data.day });
+  if (!result.ok) throw Error('账本数据无效。');
+  return { result, day: data.day, fresh: false };
+}
+function switchAccount(name) {
+  if (name === activeAccount) return;
+  // Validate the destination before changing the visible or saved source.
+  const target = loadAccount(name);
+  if (unsaved && !persist()) throw Error('当前账本无法保存，请先导出 JSON 备份。');
+  localStorage.setItem(selectedKey, name);
+  activeAccount = name;
+  $('json-data').value = '';
+  $('grant-id').value = '';
+  $('grant-units').value = 5;
+  $('grant-expiry').value = '';
+  $('consume-id').value = '';
+  $('consume-units').value = 1;
+  $('reverse-id').value = '';
+  showResult(target.result, target.day, `已切换至 ${name || '默认账本'}。`, {store: target.fresh});
+  renderAccounts();
+}
+$('account-select').onchange = () => {
+  try { switchAccount($('account-select').value); }
+  catch (e) {
+    renderAccounts();
+    status(e.message || '切换失败，当前账本未改变。', true);
+  }
+};
+form('account-form', () => {
+  const name = $('account-name').value.trim();
+  if (!name || name.length > 40) throw Error('请输入 1–40 字的账本代号。');
+  if (accountNames().includes(name)) throw Error('账本代号已存在。');
+  if (unsaved && !persist()) throw Error('当前账本无法保存，请先导出 JSON。');
+  const empty = calculate('', 'inspect', { at: 0 });
+  localStorage.setItem(accountKey(name), JSON.stringify({saved: empty.saved, day: 0}));
+  switchAccount(name);
+  $('account-name').value = '';
+});
+try {
+  const preferred = localStorage.getItem(selectedKey) || '';
+  const target = loadAccount(preferred);
+  activeAccount = preferred;
+  showResult(target.result, target.day, target.fresh
+    ? '已加载合成示例：10 节体验课 + 5 节常规课。'
+    : '已恢复上次保存的账本。', {store: target.fresh});
 } catch {
-  showResult(
-    calculate('', 'inspect', { at: 0 }),
-    0,
-    '原有存储无法读取，当前为空账本。请导入备份或加载示例。',
-    { store: false },
-  );
+  activeAccount = '';
+  try {
+    const fallback = loadAccount('');
+    showResult(fallback.result, fallback.day, '无法读取上次所选账本，已打开默认账本；未覆盖原数据。', {store: false});
+  } catch {
+    showResult(calculate('', 'inspect', {at: 0}), 0,
+      '原有存储无法读取，当前为空账本。请导入备份或加载示例。', {store: false});
+  }
   status('原有存储无法读取，数据未被自动覆盖。请导入备份或加载示例。', true);
 }
+renderAccounts();

@@ -1,6 +1,6 @@
 # Lesson Credit Ledger / 课时额度账本
 
-A dependency-free MoonBit library for managing non-monetary, prepaid service units such as lessons, facility visits, or API usage credits. Each grant is a separate lot with an optional exclusive expiry day. Consumption allocates from the earliest expiry first and can be reversed against the original lots. All quantities are integers; there is no payment processing, user account management, database, or network dependency.
+A dependency-free MoonBit library for managing non-monetary, prepaid service units such as lessons, facility visits, or API usage credits. Each grant is a separate lot with an optional exclusive expiry day. Consumption allocates from the earliest expiry first and can be reversed against the original lots. Historical reconciliation and expiry forecasts are computed by the same library. All quantities are integers; there is no payment processing, authentication, database, or network dependency.
 
 这是一个用 MoonBit 编写的可复用额度账本库，可用于课时、健身次数、软件服务额度等。它负责计算和记录额度的规则，不处理真实资金、学生个人信息或数据库。
 
@@ -25,13 +25,15 @@ Passes: available 4, expired 2
 Quota: restored 5, available 7
 Storage: reloaded balance 3
 Storage: restored 1, expired 2
+Forecast: day 8, expires 7, remaining 5
+Statement: granted 15, consumed 3, expired 7, closing 5
 ```
 
 ## Interactive browser demo / 网页交互演示
 
 [Open the live demo](https://ppmt-ppmt.github.io/-/) · [在线演示](https://ppmt-ppmt.github.io/-/)
 
-The demo calls the **actual MoonBit ledger** through the JS backend. It starts with 10 expiring lessons plus 5 permanent lessons. Grant, consume, reverse, change the simulated day, check the original allocations and audit records, and export or import the versioned JSON. Failed operations keep the original ledger intact. The browser saves successful changes locally; no server, account, real student data, or payment processing is used.
+The demo calls the **actual MoonBit ledger** through the JS backend. It starts with 10 expiring lessons plus 5 permanent lessons. Grant, consume, reverse, change the simulated day, check the original allocations and audit records, review expiry forecasts and historical statements, download statement CSV, and export or import versioned JSON. Failed operations keep the original ledger intact. The browser stores independent named ledgers locally so instructors can switch between synthetic student accounts. The default ledger retains data from v0.3.0. A ledger name is only a local label, not a user identity or login. No server, real student data, or payment processing is used.
 
 Run from the repository root (MoonBit compiler >= 1.0.0-rc3, Node.js 22+):
 
@@ -40,7 +42,7 @@ bash scripts/build-web.sh
 python3 -m http.server 8765 --directory dist
 ```
 
-Visit `http://localhost:8765`, or open `dist/standalone.html` directly without a server. Browser storage is specific to the browser and origin; export JSON for backups. The demo is an example consumer of the reusable package, not a hosted multi-user management system.
+Visit `http://localhost:8765`, or open `dist/standalone.html` directly without a server. Browser storage is specific to the browser and origin; use one tab at a time and export JSON for each ledger as a backup. Import replaces only the selected ledger. Switching validates the stored destination before opening it and never imports one student’s data into another ledger. The demo is an example consumer of the reusable package, not a hosted multi-user management system.
 
 To verify the JS boundary and UI event handling (Node.js 22.22.2+ on the 22.x line):
 
@@ -56,7 +58,7 @@ The test-only `jsdom` dependency does not enter the MoonBit core library or the 
 In an existing MoonBit module:
 
 ```sh
-moon add ppmt-ppmt/lesson-credit-ledger@0.3.0
+moon add ppmt-ppmt/lesson-credit-ledger@0.4.0
 ```
 
 In the consuming package's `moon.pkg`:
@@ -91,6 +93,9 @@ In a caller's moon.pkg, import the module as `@ledger`. All operational methods 
 | `balance(day)` | Active remaining units as of current or later day. |
 | `summary(day, horizon)` | Available, expired-unused and expiring units; horizon in days. |
 | `snapshot(day)` | Independent array of lots in original grant order. |
+| `as_of(day)` | Rebuild an independent ledger using only operations through the requested day. |
+| `statement(from_day, to_day)` | Reconcile a historical or projected interval, inclusive of both dates; uses Int64 flow totals. |
+| `expiry_schedule(day)` | Group all future expiries by day and show the projected available balance after each. |
 | `audit()` | Independent array of successful operations. |
 | `receipt(consumption_id)` | Original allocations with reversal state, or None. |
 | `export_json()` | Serialize validated successful commands into a versioned JSON string. |
@@ -101,10 +106,34 @@ In a caller's moon.pkg, import the module as `@ledger`. All operational methods 
 - Days are caller-supplied nonnegative integer day numbers, with no system clock. Expiry is exclusive: a lot with expiry 30 cannot be spent on day 30. No expiry means it is valid indefinitely.
 - Finite expiration lots are spent first; equal expiry preserves grant order. Unsuccessful operations leave credits, identifiers and current day unchanged.
 - Identifiers are unique across grants, consumption, and reversal. Quantities must be positive and total lifetime grants are bounded by Int32 maximum to avoid arithmetic overflow.
-- Mutations cannot backdate before the latest successful mutation. Historical balance replay is not implemented; use audit for history. Snapshot queries do not advance the clock.
+- Mutations cannot backdate before the latest successful mutation. Historical balance replay uses the separate `as_of` method and does not alter the source ledger. Report and snapshot queries do not advance the clock. `as_of` returns a replayed ledger whose latest accepted mutation remains its last replayed operation day.
 - Reversals restore the exact original active lots; expired allocations are reported but not restored. Duplicate reversal is rejected.
 - Single-account and not thread-safe. The host is responsible for durably writing the JSON export (for instance, to a file, database, or browser storage). No automatic filesystem writes or authentication. Do not treat this library as a financial ledger.
 - The demo and tests use synthetic records. No personal information or customer data is included.
+
+## Reporting and forecasting / 历史对账与到期预测
+
+A statement over the inclusive range `[from_day, to_day]` records:
+- Opening: available at the end of the previous day (zero for day 0).
+- Granted, consumed, and restored: accepted operation quantities in the range.
+- Expired: remaining unused units naturally lost to expiry in the range.
+- Closing: available at the end of the final day.
+- Reversal expired: original consumed units that could not be restored because they had expired; informational only, not counted again as natural expiry.
+
+The reconciliation invariant is **opening + granted − consumed + restored − expired = closing**. Flow quantities are Int64 to stay exact even when repeated reversals cause lifetime consumption to exceed Int32. The web bridge uses decimal strings for these totals rather than lossy JS numbers. Reports replay chronological events through existing rule checks; the original ledger and saved commands remain unchanged. A future endpoint projects only already-recorded commands and known expiries, without assuming any new activity.
+
+The expiry schedule groups remaining active lots by expiry day, sorts dates ascending, and shows projected remaining balance after each expiry. Permanent lots do not appear as future expiry entries. This is a no-further-activity forecast, not a prediction of attendance.
+
+**中文验收操作示例：**
+
+1. 打开在线演示，默认有10节体验课（第8天到期）和5节常规课。
+2. 第1天扣减3节，余额为12；到期预测显示第8天失效7节，之后剩5节。
+3. 在第8天查询历史报表第1–2天，发放15、扣减3、自然过期0、期末12。查询不会改变当前第8天可用5节的余额。
+4. 查询第1–8天，发放15、扣减3、自然过期7、期末5，并可下载 CSV。
+5. 新建代号“学员 B”的空账本，发放7节；切换回默认账本依旧是5节。刷新网页仍可打开上次选择的账本。每个账本可分别导出 JSON 保存。
+6. 从空账本重新导入单个账本 JSON，重复查询相同历史日期应得到相同报表。
+
+The core package continues to expose a single-ledger API. The browser's named-ledger selector is a minimal consumer example; it is not a shared online database. Historical queries replay accepted commands (rather than using indexed database snapshots), so large histories may be slower. No concurrency or automatic cross-device synchronization is claimed.
 
 ## Save and restore / 账本导出与恢复
 
@@ -118,7 +147,7 @@ Version 1 is an application data format, not a signed record or tamper-proof fin
 
 ## Testing
 
-Public API and whitebox tests cover expiry boundaries, deterministic allocation, failed-mutation atomicity, repeated reversals, ID duplication, monotonic days, overflow, detached outputs, conservation, JSON reload, expiry-aware reversal after recovery, invalid operations, and Unicode record identifiers. The CI workflow checks, formats, builds and tests across available MoonBit backends, builds the web bundle, and runs the JavaScript boundary and UI integration tests.
+Public API and whitebox tests cover expiry boundaries, deterministic allocation, failed-mutation atomicity, repeated reversals, ID duplication, monotonic days, overflow, detached outputs, conservation, JSON reload, expiry-aware reversal after recovery, invalid operations, Unicode record identifiers, historical replay, reconciliation including day-zero and same-day expiry, large exact totals, grouped expiry forecasts, account isolation and preservation of corrupt legacy storage. The CI workflow checks, formats, builds and tests across available MoonBit backends, builds the web bundle, and runs the JavaScript boundary and UI integration tests.
 
 ## Development transparency
 

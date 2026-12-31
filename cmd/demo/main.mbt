@@ -73,9 +73,38 @@ fn persistence_demo() -> Unit {
 }
 
 ///|
+fn reports_demo() -> Unit {
+  let ledger = @ledger.Ledger::new()
+  require_ok(ledger.grant_at("trial", 10, Some(8), 1))
+  require_ok(ledger.grant_at("annual", 5, None, 1))
+  ignore(require_ok(ledger.consume("class", 3, 2)))
+  let schedule = require_ok(ledger.expiry_schedule(2))
+  println(
+    "Forecast: day " +
+    schedule[0].day.to_string() +
+    ", expires " +
+    schedule[0].units.to_string() +
+    ", remaining " +
+    schedule[0].remaining_after.to_string(),
+  )
+  let statement = require_ok(ledger.statement(1, 8))
+  println(
+    "Statement: granted " +
+    statement.granted.to_string() +
+    ", consumed " +
+    statement.consumed.to_string() +
+    ", expired " +
+    statement.expired.to_string() +
+    ", closing " +
+    statement.closing.to_string(),
+  )
+}
+
+///|
 fn main {
   lesson_demo()
   passes_demo()
   quota_demo()
   persistence_demo()
+  reports_demo()
 }

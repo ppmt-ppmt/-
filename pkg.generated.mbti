@@ -3,6 +3,7 @@ package "ppmt-ppmt/lesson-credit-ledger"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -27,6 +28,18 @@ pub(all) struct AuditEntry {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) struct CreditStatement {
+  opening : Int32
+  granted : Int64
+  consumed : Int64
+  restored : Int64
+  expired : Int64
+  reversal_expired : Int64
+  closing : Int32
+  operations : Int32
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) struct CreditSummary {
   available : Int32
   expiring_soon : Int32
@@ -40,16 +53,25 @@ pub(all) enum EventKind {
   Reversed
 }
 
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) struct ExpiryBucket {
+  day : Int32
+  units : Int32
+  remaining_after : Int32
+}
+
 pub struct Ledger {
   lots : Array[Lot]
   events : Array[AuditEntry]
   usages : Array[Usage]
   mut last_day : Int32
 }
+pub fn Ledger::as_of(Self, Int32) -> Result[Self, LedgerError]
 pub fn Ledger::audit(Self) -> Array[AuditEntry]
 pub fn Ledger::balance(Self, Int32) -> Result[Int32, LedgerError]
 pub fn Ledger::consume(Self, String, Int32, Int32) -> Result[Array[Allocation], LedgerError]
 pub fn Ledger::count(Self) -> Int32
+pub fn Ledger::expiry_schedule(Self, Int32) -> Result[Array[ExpiryBucket], LedgerError]
 pub fn Ledger::export_json(Self) -> String
 pub fn Ledger::from_json(String) -> Result[Self, PersistenceError]
 pub fn Ledger::grant(Self, String, Int32, Int32?) -> Result[Unit, LedgerError]
@@ -58,6 +80,7 @@ pub fn Ledger::new() -> Self
 pub fn Ledger::receipt(Self, String) -> Receipt?
 pub fn Ledger::reverse(Self, String, String, Int32) -> Result[ReversalReport, LedgerError]
 pub fn Ledger::snapshot(Self, Int32) -> Result[Array[LotSnapshot], LedgerError]
+pub fn Ledger::statement(Self, Int32, Int32) -> Result[CreditStatement, LedgerError]
 pub fn Ledger::summary(Self, Int32, Int32) -> Result[CreditSummary, LedgerError]
 
 #derive(Eq, @debug.Debug)

@@ -27,7 +27,7 @@
     <main>
       <section class="intro">
         <div>
-          <span class="eyebrow">MOONBIT · 开源项目交互演示</span>
+          <span class="eyebrow">MOONBIT · 开源项目交互演示 · 0.4.0</span>
           <h1>每一节课，都有据可查。</h1>
           <p>
             用真实的 MoonBit
@@ -38,6 +38,21 @@
           <button id="load-demo" class="secondary">加载示例数据</button
           ><button id="new-ledger" class="secondary">新建空账本</button>
         </div>
+      </section>
+      <section class="panel account-panel">
+        <div>
+          <h2>独立学员账本</h2>
+          <p>每个账本的额度、日期和记录互不影响。请使用代号，不填个人信息。</p>
+          <label for="account-select">当前账本</label>
+          <select id="account-select"><option value="">默认账本</option></select>
+        </div>
+        <form id="account-form">
+          <label for="account-name">新账本代号</label>
+          <div class="controls">
+            <input id="account-name" maxlength="40" required placeholder="例如：学员 A" />
+            <button type="submit">添加空账本</button>
+          </div>
+        </form>
       </section>
       <section class="summary" aria-label="账本概览">
         <div class="stat primary" id="available">
@@ -200,6 +215,35 @@
           </div>
         </section>
       </div>
+      <section class="panel insights">
+        <div class="heading"><h2>到期预测</h2><span>Expiry forecast</span></div>
+        <p>假设不再发放、使用或撤销，按日期预测即将失效的剩余课时及之后的余额。</p>
+        <div class="table-wrap">
+          <table><thead><tr><th>到期日</th><th>失效数量</th><th>到期后可用</th></tr></thead>
+          <tbody id="expiry-schedule"></tbody></table>
+        </div>
+      </section>
+      <section class="panel insights">
+        <div class="heading"><h2>历史对账报表</h2><span>Period reconciliation</span></div>
+        <p>按整数日查询历史账本（包含起止日），期初为起始日之前的余额。查询不修改当前账本。</p>
+        <form id="statement-form" class="report-form">
+          <div><label for="statement-from">起始日</label><input id="statement-from" type="number" min="0" max="2147483647" step="1" required value="0" /></div>
+          <div><label for="statement-to">结束日</label><input id="statement-to" type="number" min="0" max="2147483647" step="1" required value="1" /></div>
+          <button type="submit">生成报表</button>
+          <button id="download-report" class="secondary" type="button" disabled>下载 CSV</button>
+        </form>
+        <div class="report-grid" aria-live="polite">
+          <div><span>期初余额</span><strong id="report-opening">—</strong></div>
+          <div><span>发放</span><strong id="report-granted">—</strong></div>
+          <div><span>扣减</span><strong id="report-consumed">—</strong></div>
+          <div><span>撤销恢复</span><strong id="report-restored">—</strong></div>
+          <div><span>自然过期</span><strong id="report-expired">—</strong></div>
+          <div><span>期末余额</span><strong id="report-closing">—</strong></div>
+          <div><span>撤销时过期未恢复（仅参考）</span><strong id="report-reversal_expired">—</strong></div>
+          <div><span>成功操作数</span><strong id="report-operations">—</strong></div>
+        </div>
+        <p>期初 + 发放 − 扣减 + 恢复 − 自然过期 = 期末。未恢复的已过期扣减不重复计入自然过期。</p>
+      </section>
       <section class="panel storage">
         <div class="heading">
           <h2>保存与恢复</h2>
@@ -207,7 +251,7 @@
         </div>
         <p>
           浏览器自动保存已通过验证的账本。也可以导出
-          JSON、下载备份或粘贴已有账本恢复。导入将替换当前演示账本；无效数据不会覆盖记录。
+          JSON、下载备份或粘贴已有账本恢复。每份备份仅对应当前账本；导入将替换当前账本；无效数据不会覆盖记录。
         </p>
         <div class="controls">
           <button id="export-data" type="button" class="secondary">

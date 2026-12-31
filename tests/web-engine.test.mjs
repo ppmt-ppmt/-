@@ -81,3 +81,19 @@ test('summary horizon and audit receipts use wrapper data', () => {
   r = next(r, 'reverse', { id: 'undo', ref: 'use', day: 2 });
   assert.equal(r.events.find((e) => e.id === 'use').reversed, true);
 });
+test('expiry forecast and historical period statement use actual MoonBit calculations', () => {
+  let r = next(call('', 'inspect'), 'grant', { id: 'trial', units: 10, day: 1, expiry: 5 });
+  r = next(r, 'grant', { id: 'permanent', units: 5, day: 1 });
+  r = next(r, 'consume', { id: 'lesson', units: 4, day: 2 });
+  assert.deepEqual(r.expiry_schedule, [{ day: 5, units: 6, remaining_after: 5 }]);
+  r = next(r, 'reverse', { id: 'undo', day: 5, ref: 'lesson' });
+  r = next(r, 'grant', { id: 'later', day: 7, units: 3 });
+  const report = call(r.saved, 'statement', { units: 2, day: 5 });
+  assert.equal(report.ok, true, report.error);
+  assert.equal(report.saved, r.saved);
+  assert.deepEqual(report.statement, {
+    opening: 15, granted: '0', consumed: '4', restored: '0',
+    expired: '6', reversal_expired: '4', closing: 5, operations: 2,
+  });
+  assert.equal(call(r.saved, 'statement', { units: 6, day: 5 }).error, 'InvalidDay');
+});

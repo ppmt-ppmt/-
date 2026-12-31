@@ -38,6 +38,7 @@ priv struct WebResponse {
   expiring_soon : Int32
   expired_unused : Int32
   lots : Array[WebLot]
+  expiry_schedule : Array[@ledger.ExpiryBucket]
   events : Array[WebEvent]
   allocations : Array[WebAllocation]
   restored : Int32
@@ -68,6 +69,7 @@ fn failure(saved : String, error : String) -> String {
     expiring_soon: 0,
     expired_unused: 0,
     lots: [],
+    expiry_schedule: [],
     events: [],
     allocations: [],
     restored: 0,
@@ -101,6 +103,9 @@ pub fn apply(
       Ok(value) => value
       Err(_) => return failure(saved, "InvalidStorage")
     }
+  }
+  if action == "statement" {
+    return statement_response(ledger, saved, units, day)
   }
   let mut allocations = []
   let mut restored = 0
@@ -151,6 +156,10 @@ pub fn apply(
       })
     Err(error) => return failure(saved, error_code(error))
   }
+  let expiry_schedule = match ledger.expiry_schedule(day) {
+    Ok(value) => value
+    Err(error) => return failure(saved, error_code(error))
+  }
   let events : Array[WebEvent] = ledger
     .audit()
     .map(fn(event) {
@@ -187,10 +196,60 @@ pub fn apply(
     expiring_soon: summary.expiring_soon,
     expired_unused: summary.expired_unused,
     lots,
+    expiry_schedule,
     events,
     allocations,
     restored,
     expired,
   }
   @json.to_json(response).stringify()
+}
+
+///|
+// Decimal strings preserve exact Int64 flow totals across JavaScript's
+// Number precision limit. Opening/closing balances are bounded Int32.
+#derive(@json.ToJson)
+priv struct WebStatement {
+  opening : Int32
+  closing : Int32
+  granted : String
+  consumed : String
+  restored : String
+  expired : String
+  reversal_expired : String
+  operations : Int32
+}
+
+///|
+#derive(@json.ToJson)
+priv struct StatementResponse {
+  ok : Bool
+  saved : String
+  statement : WebStatement
+}
+
+///|
+fn statement_response(
+  ledger : @ledger.Ledger,
+  saved : String,
+  from_day : Int32,
+  to_day : Int32,
+) -> String {
+  match ledger.statement(from_day, to_day) {
+    Err(error) => failure(saved, error_code(error))
+    Ok(value) => {
+      let statement : WebStatement = {
+        opening: value.opening,
+        closing: value.closing,
+        granted: value.granted.to_string(),
+        consumed: value.consumed.to_string(),
+        restored: value.restored.to_string(),
+        expired: value.expired.to_string(),
+        reversal_expired: value.reversal_expired.to_string(),
+        operations: value.operations,
+      }
+      let response : StatementResponse = { ok: true, saved, statement, }
+      @json.to_json(response).stringify()
+    }
+  }
 }
